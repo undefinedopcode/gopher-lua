@@ -36,6 +36,11 @@ func coCreate(L *LState) int {
 }
 
 func coYield(L *LState) int {
+	if L.pcalls > 0 && L != L.G.MainThread {
+		// atlantis: as Lua 5.1 (and Rex): gopher-lua can't resume a
+		// coroutine that yielded inside a pcall, and crashed.
+		L.RaiseError("attempt to yield across metamethod/C-call boundary")
+	}
 	return -1
 }
 

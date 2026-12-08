@@ -2,8 +2,10 @@ package lua
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
+	"math"
 	"reflect"
 	"strconv"
 	"strings"
@@ -140,19 +142,105 @@ func isArrayKey(v LNumber) bool {
 	return isInteger(v) && v < LNumber(int((^uint(0))>>1)) && v > LNumber(0) && v < LNumber(MaxArrayIndex)
 }
 
+// parseNumber reads a number as Lua 5.1 does (atlantis; Rex's rules,
+// measured): surrounding whitespace, a sign, then a decimal number with an
+// optional fraction and exponent, or a hexadecimal one (0x) with an
+// optional fraction and binary exponent (p). Nothing else: no inf or nan,
+// no underscores, no octal ("010" is 10).
 func parseNumber(number string) (LNumber, error) {
-	var value LNumber
-	number = strings.Trim(number, " \t\n")
-	if v, err := strconv.ParseInt(number, 0, LNumberBit); err != nil {
-		if v2, err2 := strconv.ParseFloat(number, LNumberBit); err2 != nil {
-			return LNumber(0), err2
-		} else {
-			value = LNumber(v2)
-		}
-	} else {
-		value = LNumber(v)
+	s := strings.Trim(number, " \t\n\v\f\r")
+	fail := func() (LNumber, error) { return 0, fmt.Errorf("%q is not a number", number) }
+	neg := false
+	if s != "" && (s[0] == '+' || s[0] == '-') {
+		neg, s = s[0] == '-', s[1:]
 	}
-	return value, nil
+	var v float64
+	if len(s) > 1 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X') {
+		s = s[2:]
+		digits, exp, frac := 0, 0, false
+		i := 0
+		for ; i < len(s); i++ {
+			c := s[i]
+			d := hexDigit(c)
+			switch {
+			case d >= 0:
+				v = v*16 + float64(d)
+				digits++
+				if frac {
+					exp -= 4
+				}
+			case c == '.' && !frac:
+				frac = true
+			default:
+				goto mantissaDone
+			}
+		}
+	mantissaDone:
+		if digits == 0 {
+			return fail()
+		}
+		if i < len(s) {
+			if s[i] != 'p' && s[i] != 'P' {
+				return fail()
+			}
+			e, err := strconv.Atoi(s[i+1:])
+			if err != nil || s[i+1:] == "" || strings.ContainsAny(s[i+1:], "_") {
+				return fail()
+			}
+			exp += e
+		}
+		v = math.Ldexp(v, exp)
+	} else {
+		digits, i := 0, 0
+		for ; i < len(s) && s[i] >= '0' && s[i] <= '9'; i++ {
+			digits++
+		}
+		if i < len(s) && s[i] == '.' {
+			for i++; i < len(s) && s[i] >= '0' && s[i] <= '9'; i++ {
+				digits++
+			}
+		}
+		if digits == 0 {
+			return fail()
+		}
+		if i < len(s) && (s[i] == 'e' || s[i] == 'E') {
+			j := i + 1
+			if j < len(s) && (s[j] == '+' || s[j] == '-') {
+				j++
+			}
+			k := j
+			for ; k < len(s) && s[k] >= '0' && s[k] <= '9'; k++ {
+			}
+			if k == j {
+				return fail()
+			}
+			i = k
+		}
+		if i != len(s) {
+			return fail()
+		}
+		f, err := strconv.ParseFloat(s, 64)
+		if err != nil && !errors.Is(err, strconv.ErrRange) {
+			return fail()
+		}
+		v = f
+	}
+	if neg {
+		v = -v
+	}
+	return LNumber(v), nil
+}
+
+func hexDigit(c byte) int {
+	switch {
+	case c >= '0' && c <= '9':
+		return int(c - '0')
+	case c >= 'a' && c <= 'f':
+		return int(c-'a') + 10
+	case c >= 'A' && c <= 'F':
+		return int(c-'A') + 10
+	}
+	return -1
 }
 
 func popenArgs(arg string) (string, []string) {

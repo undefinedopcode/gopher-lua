@@ -2,6 +2,7 @@ package lua
 
 import (
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/yuin/gopher-lua/pm"
@@ -76,7 +77,11 @@ func strChar(L *LState) int {
 	top := L.GetTop()
 	bytes := make([]byte, L.GetTop())
 	for i := 1; i <= top; i++ {
-		bytes[i-1] = uint8(L.CheckInt(i))
+		c := L.CheckInt(i)
+		if c < 0 || c > 255 { // atlantis: as Lua 5.1
+			L.ArgError(i, "invalid value")
+		}
+		bytes[i-1] = uint8(c)
 	}
 	L.Push(LString(string(bytes)))
 	return 1
@@ -90,12 +95,23 @@ func strDump(L *LState) int {
 func strFind(L *LState) int {
 	str := L.CheckString(1)
 	pattern := L.CheckString(2)
+	// atlantis: init as Lua 5.1 takes it, counted from the end when
+	// negative and kept within the string, and an empty pattern found there.
+	init := L.OptInt(3, 1)
+	if init < 0 {
+		init += len(str) + 1
+	}
+	init--
+	if init < 0 {
+		init = 0
+	} else if init > len(str) {
+		init = len(str)
+	}
 	if len(pattern) == 0 {
-		L.Push(LNumber(1))
-		L.Push(LNumber(0))
+		L.Push(LNumber(init + 1))
+		L.Push(LNumber(init))
 		return 2
 	}
-	init := luaIndex2StringIndex(str, L.OptInt(3, 1), true)
 	plain := false
 	if L.GetTop() == 4 {
 		plain = LVAsBool(L.Get(4))
@@ -140,6 +156,33 @@ func strFormat(L *LState) int {
 	for i := 2; i <= top; i++ {
 		args[i-2] = L.Get(i)
 	}
+	// atlantis: %d of a number with no integer: NaN is refused and an
+	// infinity is the largest (or smallest) integer, as Rex has it.
+	for i, arg := 0, 2; i < len(str); i++ {
+		if str[i] != '%' {
+			continue
+		}
+		i++
+		if i < len(str) && str[i] == '%' {
+			continue
+		}
+		for i < len(str) && strings.IndexByte("-+ #0123456789.", str[i]) >= 0 {
+			i++
+		}
+		if i < len(str) && (str[i] == 'd' || str[i] == 'i') && arg <= top {
+			if n, ok := L.Get(arg).(LNumber); ok {
+				switch f := float64(n); {
+				case math.IsNaN(f):
+					L.ArgError(arg, "number has no integer representation")
+				case math.IsInf(f, 1):
+					args[arg-2] = int64(math.MaxInt64)
+				case math.IsInf(f, -1):
+					args[arg-2] = int64(math.MinInt64)
+				}
+			}
+		}
+		arg++
+	}
 	npat := strings.Count(str, "%") - strings.Count(str, "%%")
 	L.Push(LString(fmt.Sprintf(str, args[:intMin(npat, len(args))]...)))
 	return 1
@@ -148,8 +191,11 @@ func strFormat(L *LState) int {
 func strGsub(L *LState) int {
 	str := L.CheckString(1)
 	pat := L.CheckString(2)
-	L.CheckTypes(3, LTString, LTTable, LTFunction)
+	L.CheckTypes(3, LTString, LTNumber, LTTable, LTFunction)
 	repl := L.CheckAny(3)
+	if n, ok := repl.(LNumber); ok { // atlantis: a number is its string, as in Lua 5.1
+		repl = LString(n.String())
+	}
 	limit := L.OptInt(4, -1)
 
 	mds, err := pm.Find(pat, unsafeFastStringToReadOnlyBytes(str), 0, limit)
@@ -327,6 +373,10 @@ func strGmatchIter(L *LState) int {
 func strGmatch(L *LState) int {
 	str := L.CheckString(1)
 	pattern := L.CheckString(2)
+	if strings.HasPrefix(pattern, "^") {
+		// atlantis: gmatch doesn't anchor; as in Lua 5.1, ^ is itself.
+		pattern = "%" + pattern
+	}
 	mds, err := pm.Find(pattern, []byte(str), 0, -1)
 	if err != nil {
 		L.RaiseError(err.Error())

@@ -3,6 +3,8 @@ package lua
 import (
 	"context"
 	"fmt"
+	"math"
+	"math/rand"
 	"os"
 )
 
@@ -112,6 +114,17 @@ func (st LString) Format(f fmt.State, c rune) {
 }
 
 func (nm LNumber) String() string {
+	// atlantis: as Rex prints them, inf, -inf, nan and -0.
+	switch f := float64(nm); {
+	case math.IsInf(f, 1):
+		return "inf"
+	case math.IsInf(f, -1):
+		return "-inf"
+	case math.IsNaN(f):
+		return "nan"
+	case f == 0 && math.Signbit(f):
+		return "-0"
+	}
 	if isInteger(nm) {
 		return fmt.Sprint(int64(nm))
 	}
@@ -174,6 +187,7 @@ type Global struct {
 	builtinMts map[int]LValue
 	tempFiles  []*os.File
 	gccount    int32
+	rng        *rand.Rand // atlantis: math.random's, per state
 }
 
 type LState struct {
@@ -195,6 +209,7 @@ type LState struct {
 	mainLoop     func(*LState, *callFrame)
 	ctx          context.Context
 	ctxCancelFn  context.CancelFunc
+	pcalls       int // atlantis: pcall and xpcall calls running in this thread
 }
 
 func (ls *LState) String() string   { return fmt.Sprintf("thread: %p", ls) }

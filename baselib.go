@@ -5,7 +5,6 @@ import (
 	"io"
 	"os"
 	"runtime"
-	"strconv"
 	"strings"
 )
 
@@ -266,7 +265,10 @@ func basePCall(L *LState) int {
 		return 2
 	}
 	nargs := L.GetTop() - 1
-	if err := L.PCall(nargs, MultRet, nil); err != nil {
+	L.pcalls++
+	err := L.PCall(nargs, MultRet, nil)
+	L.pcalls--
+	if err != nil {
 		L.Push(LFalse)
 		if aerr, ok := err.(*ApiError); ok {
 			L.Push(aerr.Object)
@@ -402,33 +404,62 @@ func baseSetMetatable(L *LState) int {
 }
 
 func baseToNumber(L *LState) int {
+	// atlantis: as Lua 5.1. Base 10 (the default) is the usual conversion;
+	// any other reads an integer in that base, with an optional sign (and
+	// 0x in base 16).
 	base := L.OptInt(2, 10)
-	noBase := L.Get(2) == LNil
-
-	switch lv := L.CheckAny(1).(type) {
-	case LNumber:
-		L.Push(lv)
-	case LString:
-		str := strings.Trim(string(lv), " \n\t")
-		if strings.Index(str, ".") > -1 {
-			if v, err := strconv.ParseFloat(str, LNumberBit); err != nil {
-				L.Push(LNil)
+	v := L.CheckAny(1)
+	if base == 10 {
+		switch lv := v.(type) {
+		case LNumber:
+			L.Push(lv)
+		case LString:
+			if n, err := parseNumber(string(lv)); err == nil {
+				L.Push(n)
 			} else {
-				L.Push(LNumber(v))
-			}
-		} else {
-			if noBase && strings.HasPrefix(strings.ToLower(str), "0x") {
-				base, str = 16, str[2:] // Hex number
-			}
-			if v, err := strconv.ParseInt(str, base, LNumberBit); err != nil {
 				L.Push(LNil)
-			} else {
-				L.Push(LNumber(v))
 			}
+		default:
+			L.Push(LNil)
 		}
-	default:
-		L.Push(LNil)
+		return 1
 	}
+	if base < 2 || base > 36 {
+		L.ArgError(2, "base out of range")
+	}
+	str := strings.Trim(LVAsString(v), " \t\n\v\f\r")
+	neg := false
+	if str != "" && (str[0] == '-' || str[0] == '+') {
+		neg, str = str[0] == '-', str[1:]
+	}
+	if base == 16 && len(str) > 1 && str[0] == '0' && (str[1] == 'x' || str[1] == 'X') {
+		str = str[2:]
+	}
+	if str == "" {
+		L.Push(LNil)
+		return 1
+	}
+	var n float64
+	for i := 0; i < len(str); i++ {
+		c, d := str[i], -1
+		switch {
+		case c >= '0' && c <= '9':
+			d = int(c - '0')
+		case c >= 'a' && c <= 'z':
+			d = int(c-'a') + 10
+		case c >= 'A' && c <= 'Z':
+			d = int(c-'A') + 10
+		}
+		if d < 0 || d >= base {
+			L.Push(LNil)
+			return 1
+		}
+		n = n*float64(base) + float64(d)
+	}
+	if neg {
+		n = -n
+	}
+	L.Push(LNumber(n))
 	return 1
 }
 
@@ -463,7 +494,10 @@ func baseXPCall(L *LState) int {
 
 	top := L.GetTop()
 	L.Push(fn)
-	if err := L.PCall(0, MultRet, errfunc); err != nil {
+	L.pcalls++
+	err := L.PCall(0, MultRet, errfunc)
+	L.pcalls--
+	if err != nil {
 		L.Push(LFalse)
 		if aerr, ok := err.(*ApiError); ok {
 			L.Push(aerr.Object)

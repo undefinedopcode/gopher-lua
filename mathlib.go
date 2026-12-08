@@ -8,7 +8,7 @@ import (
 func OpenMath(L *LState) int {
 	mod := L.RegisterModule(MathLibName, mathFuncs).(*LTable)
 	mod.RawSetString("pi", LNumber(math.Pi))
-	mod.RawSetString("huge", LNumber(math.MaxFloat64))
+	mod.RawSetString("huge", LNumber(math.Inf(1))) // atlantis: as Lua 5.1
 	L.Push(mod)
 	return 1
 }
@@ -183,23 +183,41 @@ func mathRad(L *LState) int {
 	return 1
 }
 
+// atlantis: as Lua 5.1 checks its arguments, with a generator of the
+// state's own, so randomseed makes it repeat and other states don't move it.
+func stateRand(L *LState) *rand.Rand {
+	if L.G.rng == nil {
+		L.G.rng = rand.New(rand.NewSource(rand.Int63()))
+	}
+	return L.G.rng
+}
+
 func mathRandom(L *LState) int {
+	r := stateRand(L)
 	switch L.GetTop() {
 	case 0:
-		L.Push(LNumber(rand.Float64()))
+		L.Push(LNumber(r.Float64()))
 	case 1:
-		n := L.CheckInt(1)
-		L.Push(LNumber(rand.Intn(n) + 1))
+		n := int64(math.Floor(float64(L.CheckNumber(1))))
+		if n < 1 {
+			L.ArgError(1, "interval is empty")
+		}
+		L.Push(LNumber(r.Int63n(n) + 1))
+	case 2:
+		lo := int64(math.Floor(float64(L.CheckNumber(1))))
+		hi := int64(math.Floor(float64(L.CheckNumber(2))))
+		if lo > hi {
+			L.ArgError(2, "interval is empty")
+		}
+		L.Push(LNumber(r.Int63n(hi-lo+1) + lo))
 	default:
-		min := L.CheckInt(1)
-		max := L.CheckInt(2) + 1
-		L.Push(LNumber(rand.Intn(max-min) + min))
+		L.RaiseError("wrong number of arguments")
 	}
 	return 1
 }
 
 func mathRandomseed(L *LState) int {
-	rand.Seed(L.CheckInt64(1))
+	stateRand(L).Seed(int64(math.Floor(float64(L.CheckNumber(1)))))
 	return 0
 }
 

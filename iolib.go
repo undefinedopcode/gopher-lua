@@ -258,6 +258,12 @@ errreturn:
 }
 
 func fileCloseAux(L *LState, file *lFile) int {
+	if file.fp != nil && (file.fp == os.Stdin || file.fp == os.Stdout || file.fp == os.Stderr) {
+		// atlantis: as Lua 5.1, the standard files stay open.
+		L.Push(LNil)
+		L.Push(LString("cannot close standard file"))
+		return 2
+	}
 	file.closed = true
 	var err error
 	if file.writer != nil {

@@ -681,7 +681,8 @@ func (ls *LState) where(level int, skipg bool) string {
 	proto := cf.Fn.Proto
 	sourcename := "[G]"
 	if proto != nil {
-		sourcename = proto.SourceName
+		// atlantis: "@name" is a file's name, shown without the @ (Lua 5.1).
+		sourcename = strings.TrimPrefix(proto.SourceName, "@")
 	} else if skipg {
 		return ls.where(level+1, skipg)
 	}

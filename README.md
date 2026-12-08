@@ -1,5 +1,13 @@
 # GopherLua: VM and compiler for Lua in Go.
 
+> **This is a fork**, used by [atlantis](https://github.com/undefinedopcode/atlantis):
+> gopher-lua v1.1.2 changed where it differed from Lua 5.1, as Rex's
+> Lua runs. [ATLANTIS.md](ATLANTIS.md) lists the changes; each is
+> marked `atlantis:` in the source. Import it as
+> `github.com/undefinedopcode/gopher-lua`. The rest of this README is
+> upstream's.
+
+
 [![PkgGoDev](https://pkg.go.dev/badge/github.com/yuin/gopher-lua.svg)](https://pkg.go.dev/github.com/yuin/gopher-lua) [![test](https://github.com/yuin/gopher-lua/workflows/test/badge.svg?branch=master&event=push)](https://github.com/yuin/gopher-lua/actions?query=workflow:test) [![Coverage Status](https://coveralls.io/repos/github/yuin/gopher-lua/badge.svg?branch=master)](https://coveralls.io/github/yuin/gopher-lua)
 
 GopherLua is a Lua5.1(+ `goto` statement in Lua5.2) VM and compiler written in Go. GopherLua has a same goal
@@ -42,10 +50,8 @@ There are some benchmarks on the [wiki page](https://github.com/yuin/gopher-lua/
 ## Installation
 
 ```bash
-$ go get github.com/yuin/gopher-lua
+$ go get github.com/undefinedopcode/gopher-lua
 ```
-
-GopherLua supports >= Go1.9.
 
 ## Usage
 
@@ -786,7 +792,7 @@ func main() {
 Lua has an interpreter called `lua` . GopherLua has an interpreter called `glua` .
 
 ```bash
-go get github.com/yuin/gopher-lua/cmd/glua
+go get github.com/undefinedopcode/gopher-lua/cmd/glua
 ```
 
 `glua` has same options as `lua` .

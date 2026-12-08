@@ -5,7 +5,7 @@ import (
 	"math"
 	"strings"
 
-	"github.com/yuin/gopher-lua/pm"
+	"github.com/undefinedopcode/gopher-lua/pm"
 )
 
 const emptyLString LString = LString("")

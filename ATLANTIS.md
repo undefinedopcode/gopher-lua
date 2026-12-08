@@ -1,7 +1,7 @@
-# gopher-lua, as atlantis carries it
+# gopher-lua, as atlantis runs it
 
-A copy of [github.com/yuin/gopher-lua](https://github.com/yuin/gopher-lua)
-v1.1.2 (MIT, see LICENSE), used through a `replace` in atlantis's go.mod.
+A fork of [github.com/yuin/gopher-lua](https://github.com/yuin/gopher-lua)
+v1.1.2 (MIT, see LICENSE), imported as `github.com/undefinedopcode/gopher-lua`.
 atlantis changes it where it differed from Lua 5.1, as Rex fixed its own
 fork (measured against Rex 1.0.2's `rex do`; `_atlantis/*.rex` hold what
 Rex printed, and `atlantis_test.go` checks this copy prints the same).
